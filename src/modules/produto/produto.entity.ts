@@ -19,6 +19,9 @@ export class Produto {
     @Column({default: 0})
     estoque: number;
 
+    @Column({ default: 0 })
+    estoqueReservado: number;
+
     @ManyToOne(() => Categoria, (categoria) => categoria.produtos)
     @JoinColumn({ name: 'categoria_id' })
     categoria: Categoria;

@@ -1,8 +1,13 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, UseGuards } from '@nestjs/common';
 import { PagamentosService } from './pagamentos.service';
 import { Pagamento } from './pagamentos.entity';
 import { PedidosService } from '../pedidos/pedidos.service';
+import { JwtAuthGuard} from '../../auth/jwt-auth.guard';
+import { RolesGuard } from 'src/auth/roles.guard';
+import { Roles } from 'src/auth/roles.decorator';
 
+@UseGuards(JwtAuthGuard, RolesGuard) 
+@Roles('cliente','admin')
 @Controller('pagamentos')
 export class PagamentosController {
     constructor(private readonly pagamentoService: PagamentosService

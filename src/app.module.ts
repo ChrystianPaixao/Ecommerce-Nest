@@ -1,18 +1,19 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
 import { ClientesModule } from './modules/clientes/clientes.module';
 import { ProdutoModule } from './modules/produto/produto.module';
 import { CategoriasModule } from './modules/categorias/categorias.module';
 import { EnderecosModule } from './modules/enderecos/enderecos.module';
 import { PedidosModule } from './modules/pedidos/pedidos.module';
-import { ItensPedidosModule } from './modules/item-pedidos/itens-pedidos.module';
 import { PagamentosModule } from './modules/pagamentos/pagamentos.module';
+import { AuthModule } from './auth/auth.module';
+import { ScheduleModule } from '@nestjs/schedule';
+import { CarrinhoModule } from './modules/carrinho/carrinho.module';
 
 @Module({
   imports: [
+    ScheduleModule.forRoot(),
     ConfigModule.forRoot({
       isGlobal: true,
     }),
@@ -27,7 +28,7 @@ import { PagamentosModule } from './modules/pagamentos/pagamentos.module';
         password: configService.get('DB_PASSWORD'),
         database: configService.get('DB_DATABASE'),
         entities: [__dirname + '/**/*.entity{.ts,.js}'],
-        synchronize: true,
+        synchronize: false,
       }),
       inject: [ConfigService],
     }),
@@ -41,13 +42,15 @@ import { PagamentosModule } from './modules/pagamentos/pagamentos.module';
     EnderecosModule,
     
     PedidosModule,
-    
-    ItensPedidosModule,
 
     PagamentosModule,
-    
+
+    AuthModule,
+
+    CarrinhoModule,
+
   ],
-  controllers: [AppController],
-  providers: [AppService],
+  providers: [],
+  controllers: [],
 })
 export class AppModule {}

@@ -25,4 +25,6 @@ export class ItensPedidos {
     @Column()
     quantidade: number;
     
+    @Column('decimal', { precision: 10, scale: 2 })
+    precoUnitario: number;
 }

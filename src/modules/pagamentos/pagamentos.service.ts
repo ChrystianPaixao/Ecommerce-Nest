@@ -34,21 +34,24 @@ export class PagamentosService {
       where: { id: pedidoId },
       relations: ['itens', 'itens.produto'],
     });
+
+    if(!pedido){
+      throw new BadRequestException('Pedido não existe')
+    }
     if (pedido.status !== 'AGUARDANDO_PAGAMENTO') {
       return null;
     }
-    const confirmar = await this.pagamentoRepository.findOne({
-      where: {
-        id: pedidoId,
-        status: 'Pendente',
-      },
+    const pagamentoExistente = await this.pagamentoRepository.findOne({
+    where: { pedidoId },
     });
-    if (confirmar) {
-      return null;
+    if (pagamentoExistente) {
+    throw new BadRequestException('Pedido já possui um pagamento criado');
     }
     const valorTotal = pedido.itens.reduce((total, item) => {
       return total + item.quantidade * item.produto.preco;
     }, 0);
+
+
     const novoPagamento = this.pagamentoRepository.create({
       ...pagamento,
       pedidoId: pedidoId,
@@ -80,16 +83,20 @@ export class PagamentosService {
   async cancelar(pagamentoId: number): Promise<Pagamento | null> {
     const pagamento = await this.pagamentoRepository.findOneOrFail({
       where: { id: pagamentoId },
-      relations: ['pedido'],
+      relations: ['pedido', 'pedido.itens', 'pedido.itens.produto'],
     });
 
     if (pagamento.status !== 'Pendente') {
       return null;
     }
 
-    pagamento.status = 'Cancelado';
-    await this.pagamentoRepository.save(pagamento);
-
+    for (const item of pagamento.pedido.itens) {
+    await this.produtoRepository.decrement(
+      { id: item.produto.id },
+      'estoqueReservado',
+      item.quantidade
+    );
+    }
     pagamento.pedido.status = 'CANCELADO';
     await this.pedidoRepository.save(pagamento.pedido);
 
@@ -106,28 +113,34 @@ export class PagamentosService {
       return null;
     }
 
-    if (pago.status !== 'Pendente') {
-      return null;
+    if (pago.status === 'Pago') {
+    throw new BadRequestException('Pagamento já foi confirmado');
     }
 
     pago.status = 'Pago';
     await this.pagamentoRepository.save(pago);
 
     for (const item of pago.pedido.itens) {
-      await this.produtoRepository.decrement(
-        { id: item.produto.id },
-        'estoque',
-        item.quantidade,
-      );
+    await this.produtoRepository.decrement(
+      { id: item.produto.id },
+      'estoque',
+      item.quantidade,
+    );
 
-      const produtoAtualizado = await this.produtoRepository.findOneOrFail({
-          where:  {id: item.produto.id}
-        });
+    await this.produtoRepository.decrement(
+      { id: item.produto.id },
+      'estoqueReservado',
+      item.quantidade,
+    );
 
-      if (produtoAtualizado.estoque === 0){
-        produtoAtualizado.status = 'inativo';
-        await this.produtoRepository.save(produtoAtualizado);
-      }
+    const produtoAtualizado = await this.produtoRepository.findOne({
+      where: { id: item.produto.id },
+    });
+
+    if (produtoAtualizado && produtoAtualizado.estoque <= 0) {
+      produtoAtualizado.status = 'inativo';
+      await this.produtoRepository.save(produtoAtualizado);
+    }
     }
     pago.pedido.status = 'PAGO';
     await this.pedidoRepository.save(pago.pedido);

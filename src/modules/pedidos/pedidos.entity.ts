@@ -1,6 +1,6 @@
-import { Column, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 import { Cliente } from '../clientes/cliente.entity';
-import { ItensPedidos } from '../item-pedidos/item-pedidos.entity';
+import { ItensPedidos } from './item-pedidos.entity';
 import { Pagamento } from '../pagamentos/pagamentos.entity';
 
 @Entity('pedidos')
@@ -17,10 +17,19 @@ export class Pedido {
 
   @Column({
     type: 'enum',
-    enum: ['ABERTO', 'AGUARDANDO_PAGAMENTO', 'PAGO', 'CANCELADO'],
-    default: 'ABERTO',
+    enum: ['CRIADO', 'AGUARDANDO_PAGAMENTO', 'PAGO', 'CANCELADO'],
+    default: 'CRIADO',
   })
   status: string;
+
+  @CreateDateColumn()
+  dataCriacao: Date;
+
+  @UpdateDateColumn()
+  dataAtualizacao: Date;
+
+  @Column({ type: 'datetime', nullable: true })
+  dataExpiracao: Date;
 
   @OneToMany(() => ItensPedidos, (itensPedido) => itensPedido.pedido)
     itens: ItensPedidos[];

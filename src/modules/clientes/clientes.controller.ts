@@ -1,6 +1,7 @@
-import { Controller, Get, Post, Body, Param, Put, Delete } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Put, Delete, Request, UseGuards } from '@nestjs/common';
 import { ClientesService } from './clientes.service';
 import { Cliente } from './cliente.entity';
+import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 
 @Controller('clientes')
 export class ClientesController {
@@ -9,6 +10,13 @@ export class ClientesController {
   @Get()
   findAll(): Promise<Cliente[]> {
     return this.clientesService.findAll();
+  }
+
+  @UseGuards(JwtAuthGuard) 
+  @Get('me') 
+  getMe(@Request() req): Promise<Cliente | null> {
+    const userId = req.user.id;
+    return this.clientesService.findOne(userId);
   }
 
   @Get(':id')

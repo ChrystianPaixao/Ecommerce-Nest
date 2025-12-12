@@ -26,6 +26,9 @@ export class Cliente {
     @UpdateDateColumn()
     data_atualizaçao: Date;
 
+    @Column({ default: 'cliente' })
+    role: string;
+
     @OneToMany(() => Endereco, (endereco) => endereco.cliente)
     enderecos: Endereco[];
 

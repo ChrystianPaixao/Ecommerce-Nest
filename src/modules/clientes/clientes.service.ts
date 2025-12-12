@@ -31,4 +31,9 @@ export class ClientesService {
   async delete(id: number): Promise<void> {
     await this.clientesRepository.delete(id);
   }
+
+async findByEmail(email: string): Promise<Cliente | null> {
+  return this.clientesRepository.findOne({ where: { email } });
+}
+
 }
