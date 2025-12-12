@@ -65,22 +65,17 @@ export class PedidosController {
     return this.pedidosService.confirmarPagamento(id);
   }
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('cliente')
-  @Post()
-  create(@Request()req ): Promise<Pedido | null> {
-    const clienteId = req.user.id
-    return this.pedidosService.create(clienteId);
-  }
+ @UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('cliente')
+@Patch(':id/checkout')
+checkout(
+  @Param('id', ParseIntPipe) id: number,
+  @Request() req
+): Promise<Pedido | null> {
+  const clienteId = req.user.id;
+  return this.pedidosService.checkout(clienteId, id);
+}
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('cliente')
-  @ Patch(':id/checkout')
-  checkout(@Param('id', ParseIntPipe) id: number,
-  @Request() req): Promise<Pedido | null>{
-    const clienteId = req.user.id
-    return this.pedidosService.checkout(clienteId, id)
-  }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')

@@ -1,6 +1,6 @@
-import { BadRequestException, Injectable, Inject, forwardRef  } from '@nestjs/common';
+import { BadRequestException, Injectable, Inject, forwardRef } from '@nestjs/common';
 import { Pedido } from './pedidos.entity';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { LessThan, Repository } from 'typeorm';
 import { Produto } from '../produto/produto.entity';
@@ -23,65 +23,75 @@ export class PedidosService {
     private carrinhosService: CarrinhoService,
   ) {}
 
-  @Cron(CronExpression.EVERY_MINUTE)
-  async congelamento(){
-    const congelamento = new Date (Date.now() - 30 * 60 * 1000);
+  @Cron('*/10 * * * * *')
+  async congelamento() {
+    //const limite = new Date(Date.now() - 10 * 1000);
+    const limite = new Date(Date.now() - 30 * 60 * 1000); 
+
     const pedidosExpirados = await this.pedidosRepository.find({
       where: {
         status: 'AGUARDANDO_PAGAMENTO',
-        dataAtualizacao: LessThan(congelamento)
+        dataAtualizacao: LessThan(limite)
       },
       relations: ['itens', 'itens.produto']
-  });
-  for (const pedido of pedidosExpirados) {
-    await this.cancelarPedidoExpirado(pedido);
-  }
+    });
+
+    for (const pedido of pedidosExpirados) {
+      await this.cancelarPedidoExpirado(pedido);
+    }
   }
 
   private async cancelarPedidoExpirado(pedido: Pedido): Promise<void> {
     for (const item of pedido.itens) {
-    await this.produtoRepository.decrement(
-      { id: item.produto.id },
-      'estoqueReservado',
-      item.quantidade
-    );
-  }
+      await this.produtoRepository.decrement(
+        { id: item.produto.id },
+        'estoqueReservado',
+        item.quantidade
+      );
+    }
 
-  pedido.status = 'CANCELADO';
-  await this.pedidosRepository.save(pedido);
+    pedido.status = 'CANCELADO';
+    pedido.dataAtualizacao = new Date();
+
+    await this.pedidosRepository.save(pedido);
   }
 
   async checkout(clienteId: number, id: number): Promise<Pedido> {
-  const pedido = await this.pedidosRepository.findOne({
-    where: { id, clienteId, status: 'CRIADO' },
-    relations: ['itens', 'itens.produto']
-  });
+    const pedido = await this.pedidosRepository.findOne({
+      where: { id, clienteId },
+      relations: ['itens', 'itens.produto']
+    });
 
-  if (!pedido) {
-    throw new BadRequestException('Pedido não encontrado');
-  }
+    if (!pedido) throw new BadRequestException('Pedido não encontrado');
 
-  for (const item of pedido.itens) {
-    if (item.produto.estoque < item.quantidade) {
-      throw new BadRequestException(
-        `Estoque insuficiente para ${item.produto.nome}`
+    if (pedido.status === 'AGUARDANDO_PAGAMENTO') return pedido;
+
+    if (pedido.status !== 'CRIADO') {
+      throw new BadRequestException('Pedido não pode ser processado');
+    }
+
+
+    for (const item of pedido.itens) {
+      if (item.produto.estoque < item.quantidade) {
+        throw new BadRequestException(
+          `Estoque insuficiente para ${item.produto.nome}`
+        );
+      }
+    }
+
+    for (const item of pedido.itens) {
+      await this.produtoRepository.increment(
+        { id: item.produto.id },
+        'estoqueReservado',
+        item.quantidade
       );
     }
-  }
 
-  for (const item of pedido.itens) {
-    await this.produtoRepository.increment(
-      { id: item.produto.id },
-      'estoqueReservado',
-      item.quantidade
-    );
-  }
+    pedido.status = 'AGUARDANDO_PAGAMENTO';
+    pedido.dataAtualizacao = new Date();
 
-  pedido.status = 'AGUARDANDO_PAGAMENTO';
-  pedido.dataAtualizacao = new Date();
-  
-  return await this.pedidosRepository.save(pedido);
-}
+    return await this.pedidosRepository.save(pedido);
+  }
 
   async findAll(): Promise<any[]> {
     const pedidos = await this.pedidosRepository.find({
@@ -90,103 +100,69 @@ export class PedidosService {
 
     return pedidos.map((pedido) => ({
       ...pedido,
-      total: pedido.itens.reduce((total, item) => {
-        return total + item.quantidade * item.produto.preco;
-      }, 0),
+      total: pedido.itens.reduce((total, item) => total + item.quantidade * item.produto.preco, 0),
     }));
   }
 
-  async buscarClienteId(clienteId: number): Promise<any[]>{
+  async buscarClienteId(clienteId: number): Promise<any[]> {
     const pedidos = await this.pedidosRepository.find({
       where: { clienteId },
       relations: ['itens', 'itens.produto', 'cliente'],
     });
 
-     return pedidos.map((pedido) => ({
+    return pedidos.map((pedido) => ({
       ...pedido,
-      total: pedido.itens.reduce((total, item) => {
-        return total + item.quantidade * item.produto.preco;
-      }, 0),
+      total: pedido.itens.reduce((total, item) => total + item.quantidade * item.produto.preco, 0),
     }));
-  } 
+  }
 
-  async findOne(id: number): Promise<Pedido | null> {
-    return this.pedidosRepository.findOne({
-      where: { id},
+  async findOne(id: number): Promise<any> {
+    const pedido = await this.pedidosRepository.findOne({
+      where: { id },
       relations: ['itens', 'itens.produto'],
     });
-  }
 
-  async create(clienteId: number): Promise<Pedido> {
-    const pedidoAguardando  = await this.pedidosRepository.findOne({
-      where: {
-        clienteId,
-        status: 'AGUARDANDO_PAGAMENTO' 
-      }
-    });
+    if (!pedido) return null;
 
-    if (pedidoAguardando) {
-      throw new BadRequestException(
-      'Você já tem um pedido aguardando pagamento. Finalize-o antes de criar um novo.'
-      );
-    }
+    const total = pedido.itens.reduce((sum, item) =>
+      sum + item.quantidade * (item.precoUnitario ?? item.produto.preco),
+    0);
 
-    const pedidoAberto = await this.pedidosRepository.findOne({
-    where: { 
-      clienteId, 
-      status: 'CRIADO' 
-    }
-  });
-
-  if (pedidoAberto){
-    throw new BadRequestException(
-      'vc já tem um pedido aberto. finalize a compra'
-    )
-  }
-    const novoPedido = this.pedidosRepository.create({
-      clienteId,
-      status: 'CRIADO',
-    });
-    return this.pedidosRepository.save(novoPedido);
+    return { ...pedido, total };
   }
 
   async update(id: number, status: string): Promise<Pedido | null> {
-    const pedido = await this.pedidosRepository.findOne({
-      where: {id}
-    })
-    if(!pedido){
-      throw new BadRequestException('pedido não encontrado')
+    const pedido = await this.pedidosRepository.findOne({ where: { id } });
+
+    if (!pedido) {
+      throw new BadRequestException('pedido não encontrado');
     }
+
     if (pedido.status === 'PAGO' || pedido.status === 'CANCELADO') {
-    throw new BadRequestException('Pedido finalizado não pode ser alterado');
+      throw new BadRequestException('Pedido finalizado não pode ser alterado');
     }
-    await this.pedidosRepository.update(id, { status });
+
+    pedido.status = status;
+    pedido.dataAtualizacao = new Date();
+
+    await this.pedidosRepository.save(pedido);
     return this.findOne(id);
   }
 
-  async criarPedidoCarrinho(clienteId: number): Promise<Pedido | null>{
+  async criarPedidoCarrinho(clienteId: number): Promise<Pedido | null> {
     const carrinho = await this.carrinhosService.obterCarrinhoDoCliente(clienteId);
 
-    if (!carrinho.itens || carrinho.itens.length == 0){
-      throw new BadRequestException('Carinho vazio')
-    }
-
-    for( const item of carrinho.itens){
-      const produto = await this.produtoRepository.findOne({
-        where: {id: item.produtoId}
-      })
-
-      if(!produto || produto.status !== 'ativo'){
-        throw new BadRequestException(`produto indisponivel ${item.produto.nome}`)
-      }
+    if (!carrinho.itens || carrinho.itens.length === 0) {
+      throw new BadRequestException('Carrinho vazio');
     }
 
     const pedido = this.pedidosRepository.create({
-      clienteId, 
-      status: 'CRIADO'
-    })
+      clienteId,
+      status: 'CRIADO',
+      dataAtualizacao: new Date()
+    });
 
-    const salvando = await this.pedidosRepository.save(pedido)
+    const salvando = await this.pedidosRepository.save(pedido);
 
     for (const itemCarrinho of carrinho.itens) {
       const itemPedido = this.itemPedidoRepository.create({
@@ -195,6 +171,7 @@ export class PedidosService {
         quantidade: itemCarrinho.quantidade,
         precoUnitario: itemCarrinho.precoUnitario
       });
+
       await this.itemPedidoRepository.save(itemPedido);
     }
 
@@ -205,48 +182,50 @@ export class PedidosService {
 
   async deleteCliente(clienteId: number, id: number): Promise<Pedido> {
     const pedido = await this.pedidosRepository.findOne({
-      where: {id, clienteId }
-    })
-    if(!pedido || pedido.status == 'PAGO' || pedido.status == 'CANCELADO'){
+      where: { id, clienteId }
+    });
+
+    if (!pedido || pedido.status === 'PAGO' || pedido.status === 'CANCELADO') {
       throw new BadRequestException();
     }
+
     pedido.status = 'CANCELADO';
+    pedido.dataAtualizacao = new Date();
+
     return await this.pedidosRepository.save(pedido);
   }
 
-  async deleteAdmin(id:number): Promise<void>{
-    const pedido = await this.pedidosRepository.findOne({
-      where: {id},
-    })
+  async deleteAdmin(id: number): Promise<void> {
+    const pedido = await this.pedidosRepository.findOne({ where: { id } });
 
-    if(!pedido){
-      throw new BadRequestException('pedido não existe')
+    if (!pedido) {
+      throw new BadRequestException('pedido não existe');
     }
 
-    await this.pedidosRepository.delete(id)
+    await this.pedidosRepository.delete(id);
   }
 
-  //estou utilizando outro método no service de pagamento
   async confirmarPagamento(pedidoId: number): Promise<Pedido> {
     const pedido = await this.pedidosRepository.findOneOrFail({
       where: { id: pedidoId },
       relations: ['itens', 'itens.produto'],
     });
 
-    //verificar se o pedido está aguardando o pagamento
     if (pedido.status !== 'AGUARDANDO_PAGAMENTO') {
       throw new BadRequestException('Pedido não está aguardando pagamento');
     }
-    //vou retirar do estoque
+
     for (const item of pedido.itens) {
       await this.produtoRepository.decrement(
         { id: item.produto.id },
         'estoque',
-        item.quantidade,
+        item.quantidade
       );
     }
-    //salvando com status atualizado
+
     pedido.status = 'PAGO';
+    pedido.dataAtualizacao = new Date();
+
     return this.pedidosRepository.save(pedido);
   }
 }

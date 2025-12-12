@@ -80,48 +80,37 @@ export class CarrinhoService {
     throw new BadRequestException('Este item não pertence ao seu carrinho');
   }
 
-   if (carrinho.produto) {
-    await this.produtosRepository.update(
-      carrinho.produto.id,
-      { estoque: carrinho.produto.estoque + carrinho.quantidade }
-    );
-  }
-
     await this.carrinhoItensRepository.delete(itemID);
 
     return this.obterCarrinhoDoCliente(clienteId);
   }
 
-  async atualizarQuantidade(clienteId: number, itemID:number, quantidade:number): Promise<Carrinho>{
+  async atualizarQuantidade(clienteId: number, itemId: number, quantidade: number) {
+  const item = await this.carrinhoItensRepository.findOne({
+    where: { id: itemId },
+    relations: ["produto", "carrinho"]
+  });
 
-    const item = await this.carrinhoItensRepository.findOne({
-      where: {id: itemID},
-      relations: ['produto']
-    })
-
-    if(!item){
-      throw new BadRequestException('Produto não existe')
-    }
-
-    if(item.quantidade < quantidade){
-      throw new BadRequestException(`sem estoque suficiente. Estoque disponivel ${item.produto.estoque}`);
-    }
-
-    item.produto.estoque -= quantidade;
-
-    if (quantidade < item.quantidade) {
-    const estoqueARestaurar = item.quantidade - quantidade;
-    item.produto.estoque += estoqueARestaurar;
-    }
-
-    item.quantidade = quantidade;
-
-    await this.produtosRepository.save(item.produto);
-
-    await this.carrinhoItensRepository.save(item)
-
-    return this.obterCarrinhoDoCliente(clienteId)
+  if (!item) {
+    throw new BadRequestException("Item não encontrado");
   }
+
+  if (item.carrinho.clienteId !== clienteId) {
+    throw new BadRequestException("Este item não pertence ao seu carrinho");
+  }
+
+  if (quantidade > item.produto.estoque) {
+    throw new BadRequestException(
+      `Quantidade maior que estoque disponível (${item.produto.estoque})`
+    );
+  }
+
+  item.quantidade = quantidade;
+  await this.carrinhoItensRepository.save(item);
+
+  return this.obterCarrinhoDoCliente(clienteId);
+}
+
 
   async limparCarrinho(clienteId:number): Promise<Carrinho>{
     const carrinho = await this.obterCarrinhoDoCliente(clienteId)

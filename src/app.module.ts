@@ -10,6 +10,7 @@ import { PagamentosModule } from './modules/pagamentos/pagamentos.module';
 import { AuthModule } from './auth/auth.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { CarrinhoModule } from './modules/carrinho/carrinho.module';
+import { SeedModule } from './modules/seed.module';
 
 @Module({
   imports: [
@@ -48,6 +49,8 @@ import { CarrinhoModule } from './modules/carrinho/carrinho.module';
     AuthModule,
 
     CarrinhoModule,
+
+    SeedModule, 
 
   ],
   providers: [],

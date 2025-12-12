@@ -25,7 +25,7 @@ export class Pedido {
   @CreateDateColumn()
   dataCriacao: Date;
 
-  @UpdateDateColumn()
+  @Column({ type: 'datetime' })
   dataAtualizacao: Date;
 
   @Column({ type: 'datetime', nullable: true })
